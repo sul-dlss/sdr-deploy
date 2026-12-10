@@ -61,7 +61,6 @@ repositories:
   - name: sul-dlss/sul_pub
     non_standard_envs:
       - uat
-  - name: sul-dlss/suri-rails
   - name: sul-dlss/technical-metadata-service
   - name: sul-dlss/was-pywb
   - name: sul-dlss/was-registrar-app
