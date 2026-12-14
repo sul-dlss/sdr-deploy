@@ -9,8 +9,8 @@ GEM
       ostruct
     deep_merge (1.2.2)
     diff-lcs (1.6.2)
-    io-console (0.9.5)
-    json (3.2.0)
+    io-console (0.9.6)
+    json (3.3.0)
     kramdown (2.6.1)
       rexml (>= 3.4.4)
     language_server-protocol (3.17.0.6)
@@ -22,16 +22,16 @@ GEM
       racc
     pastel (0.8.0)
       tty-color (~> 0.5)
-    prism (2.1.0)
-    prism (2.1.0-arm64-darwin)
-    prism (2.1.0-x86_64-darwin)
-    prism (2.1.0-x86_64-linux-gnu)
+    prism (2.3.0)
+    prism (2.3.0-arm64-darwin)
+    prism (2.3.0-x86_64-darwin)
+    prism (2.3.0-x86_64-linux-gnu)
     racc (1.8.1)
     rainbow (3.1.1)
     regexp_parser (2.13.4)
-    reline (0.7.0)
-      io-console (~> 0.5)
-    rexml (3.4.5)
+    reline (0.8.0)
+      io-console (~> 0.9)
+    rexml (3.4.7)
     rouge (4.7.0)
     rspec-core (3.13.7)
       rspec-support (~> 3.13.0)
@@ -125,4 +125,4 @@ DEPENDENCIES
   zeitwerk
 
 BUNDLED WITH
-  4.1.1
+  4.1.2
