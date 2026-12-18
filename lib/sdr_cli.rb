@@ -138,16 +138,26 @@ class SdrCli < Thor
 
     repositories.reject! { |repo| Array(repo.skip_envs).include?(options[:environment]) }
 
-    # Do not prune repos if operating on a subset of repos else legitimate current repos get unnecessarily pruned
-    RepoUpdater.update(repos: repositories, prune: options.slice(:only, :except, :skip_non_cocina).none?) unless options[:skip_update]
-    abort 'ABORTING: due to cocina-models version divergence' unless CocinaChecker.check(repos: Settings.repositories.select(&:cocina_models_update), tag: options[:tag])
+    DeployLog.open(environment: options[:environment], options:, repos: repositories) do |deploy_log|
+      unless options[:skip_update]
+        deploy_log.phase('refresh repos') do
+          # Do not prune repos if operating on a subset of repos else legitimate current repos get unnecessarily pruned
+          RepoUpdater.update(repos: repositories, prune: options.slice(:only, :except, :skip_non_cocina).none?)
+        end
+      end
+      cocina_ok = deploy_log.phase('cocina check') do
+        CocinaChecker.check(repos: Settings.repositories.select(&:cocina_models_update), tag: options[:tag])
+      end
+      abort 'ABORTING: due to cocina-models version divergence' unless cocina_ok
 
-    Deployer.deploy(
-      environment: options[:environment],
-      repos: repositories,
-      tag: options[:tag],
-      before_command: options[:before_command]
-    )
+      Deployer.deploy(
+        environment: options[:environment],
+        repos: repositories,
+        tag: options[:tag],
+        before_command: options[:before_command],
+        deploy_log:
+      )
+    end
   end
 
   option :only,
