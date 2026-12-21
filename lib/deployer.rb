@@ -4,16 +4,17 @@ require 'English'
 
 # Service class for deploying
 class Deployer # rubocop:disable Metrics/ClassLength
-  Result = Struct.new(:repo, :env, :status, :output)
+  Result = Struct.new(:repo, :env, :status, :output, :duration, :commands, :error)
 
-  def self.deploy(environment:, repos:, tag: nil, before_command: nil)
-    new(environment:, repos:, tag:, before_command:).deploy_all
+  def self.deploy(environment:, repos:, tag: nil, before_command: nil, deploy_log: nil)
+    new(environment:, repos:, tag:, before_command:, deploy_log:).deploy_all
   end
 
-  attr_reader :environment, :progress_bar, :repos, :tag, :before_command
+  attr_reader :environment, :progress_bar, :repos, :tag, :before_command, :deploy_log
 
-  def initialize(environment:, repos:, tag: nil, before_command: nil)
+  def initialize(environment:, repos:, tag: nil, before_command: nil, deploy_log: nil)
     @before_command = before_command
+    @deploy_log = deploy_log
     @environment = environment
     @repos = repos
     @progress_bar = TTY::ProgressBar.new(
@@ -30,35 +31,40 @@ class Deployer # rubocop:disable Metrics/ClassLength
     render_markdown("# Deploying the following repositories to #{environment} (#{tag || 'default branch'})")
     render_markdown(repos.map { |repo| "* #{repo.name}" }.join("\n"))
 
-    prompt_user_for_branch_confirmation!
-    prompt_user_for_approval_confirmation!
-    preflight_deployment_strategies!
+    phase('confirmation and preflight') do
+      prompt_user_for_branch_confirmation!
+      prompt_user_for_approval_confirmation!
+      preflight_deployment_strategies!
+    end
 
     progress_bar.start
 
-    results = Parallel.map(
-      repos,
-      in_processes: Settings.num_parallel_processes,
-      finish: lambda do |repo, _i, result_array|
-        result_array.each do |result|
-          progress_bar.log(log_result(result:))
-        end
-        progress_bar.advance
-        next unless Settings.progress_file.enabled
+    results = phase('deploy') do
+      Parallel.map(
+        repos,
+        in_processes: Settings.num_parallel_processes,
+        start: ->(repo, _i) { deploy_log&.repo_started(repo) },
+        finish: lambda do |repo, _i, result_array|
+          deploy_log&.repo_finished(repo, result_array)
+          result_array.each do |result|
+            progress_bar.log(log_result(result:))
+          end
+          progress_bar.advance
+          next unless Settings.progress_file.enabled
 
-        filename = File.join(Settings.progress_file.location, "#{File.basename(repo.name)}-deploy.log")
-        status = result_array.all?(&:status) ? 'succeeded' : 'failed'
-        File.write(filename, "#{Time.now} : #{repo.name} deploy #{status}")
-      end
-    ) do |repo|
-      strategy = strategy_for(repo)
-      within_project_dir(repo:, environment:) do |env|
-        # 2025-12-01 commented out after audit was removed from dlss-capistrano pending dev planning discussion
-        # auditor.audit(repo: repo.name)
-        status, output = strategy.deploy(environment: env, before_command:)
-        Result.new(repo.name, env, status, output)
-      end
-    end.flatten
+          filename = File.join(Settings.progress_file.location, "#{File.basename(repo.name)}-deploy.log")
+          status = result_array.all?(&:status) ? 'succeeded' : 'failed'
+          File.write(filename, "#{Time.now} : #{repo.name} deploy #{status}")
+        end
+      ) do |repo|
+        strategy = strategy_for(repo)
+        within_project_dir(repo:, environment:) do |env|
+          # 2025-12-01 commented out after audit was removed from dlss-capistrano pending dev planning discussion
+          # auditor.audit(repo: repo.name)
+          deploy_repo(strategy:, repo:, env:)
+        end
+      end.flatten
+    end
 
     # 2025-12-01 commented out after audit was removed from dlss-capistrano pending dev planning discussion
     # auditor.report
@@ -88,6 +94,23 @@ class Deployer # rubocop:disable Metrics/ClassLength
   end
 
   private
+
+  # Runs inside a Parallel worker process.
+  def deploy_repo(strategy:, repo:, env:)
+    command_log = deploy_log&.command_log_for(repo:, environment: env)
+    start = CommandLog.monotonic_now
+    status, output = strategy.deploy(environment: env, before_command:, command_log:)
+    Result.new(repo.name, env, status, output, (CommandLog.monotonic_now - start).round(1),
+               command_log&.commands || [], command_log&.error)
+  ensure
+    command_log&.write(failed: !status)
+  end
+
+  def phase(name, &)
+    return yield unless deploy_log
+
+    deploy_log.phase(name, &)
+  end
 
   def log_result(result:)
     stream = StringIO.new

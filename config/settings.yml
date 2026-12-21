@@ -5,6 +5,10 @@ num_parallel_processes: 4
 progress_file:
   enabled: false # enable to log one file per repo in the location specified below
   location: 'tmp'
+deploy_log:
+  enabled: true # writes timing and error info for each deploy run (see README "Deploy logs")
+  location: 'tmp/logs'
+  full_output: false # true saves the output of every deployment, not just failed ones
 supported_envs:
   qa: https://dlss-zabbix.stanford.edu/zabbix.php?action=dashboard.view&dashboardid=398
   prod: https://dlss-zabbix.stanford.edu/zabbix.php?action=dashboard.view&dashboardid=397

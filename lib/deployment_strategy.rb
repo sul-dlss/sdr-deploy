@@ -30,21 +30,30 @@ class DeploymentStrategy
 
   private
 
-  def capture_command(*command, command_env: {})
-    output = []
-    status = nil
-
-    Open3.popen2e(command_env, *command) do |stdin, combined_output, wait_thread|
-      stdin.close
-      combined_output.each_line { |line| output << line }
-      status = wait_thread.value
-    end
-
-    [status.success?, output.join]
+  # @param command_log [CommandLog, nil] records timing, exit status, and output when given
+  def capture_command(*command, command_env: {}, command_log: nil)
+    command_log&.command_started(command)
+    status, output = popen_capture(command, command_env, command_log)
+    [status.success?, output]
+  ensure
+    command_log&.command_finished(status)
   end
 
-  def run_command(*command)
-    status, output = capture_command(*command)
+  # @return [Array(Process::Status, String)] exit status and combined stdout/stderr
+  def popen_capture(command, command_env, command_log)
+    output = []
+    Open3.popen2e(command_env, *command) do |stdin, combined_output, wait_thread|
+      stdin.close
+      combined_output.each_line do |line|
+        output << line
+        command_log&.output(line)
+      end
+      [wait_thread.value, output.join]
+    end
+  end
+
+  def run_command(*command, command_log: nil)
+    status, output = capture_command(*command, command_log:)
     return output if status
 
     raise CommandFailed, "Command failed: #{command.join(' ')}\n#{output}"

@@ -25,11 +25,12 @@ module DeploymentStrategies
     end
     private_class_method :executable_available?
 
-    def deploy(environment:, before_command: nil)
-      checkout_target
-      ensure_bundle!
-      deploy_from_repo(environment, before_command)
+    def deploy(environment:, before_command: nil, command_log: nil)
+      checkout_target(command_log)
+      ensure_bundle!(command_log)
+      deploy_from_repo(environment, before_command, command_log)
     rescue StandardError => e
+      command_log&.record_error(e)
       [false, "#{e.class}: #{e.message}\n"]
     end
 
@@ -39,27 +40,27 @@ module DeploymentStrategies
 
     private
 
-    def checkout_target
-      run_command('git', '-C', repo_dir, 'checkout', '--quiet', '--detach', target || 'HEAD')
+    def checkout_target(command_log)
+      run_command('git', '-C', repo_dir, 'checkout', '--quiet', '--detach', target || 'HEAD', command_log:)
     end
 
-    def deploy_from_repo(environment, before_command)
-      status, output = run_before_command(environment, before_command)
+    def deploy_from_repo(environment, before_command, command_log)
+      status, output = run_before_command(environment, before_command, command_log)
       return [false, output] unless status
 
-      deploy_status, deploy_output = capture_command('bin/kamal-otk', environment, 'deploy')
+      deploy_status, deploy_output = capture_command('bin/kamal-otk', environment, 'deploy', command_log:)
       [deploy_status, output + deploy_output]
     end
 
-    def run_before_command(environment, before_command)
+    def run_before_command(environment, before_command, command_log)
       return [true, ''] unless before_command
 
-      capture_command('bin/kamal-otk', environment, 'server', 'exec', before_command)
+      capture_command('bin/kamal-otk', environment, 'server', 'exec', before_command, command_log:)
     end
 
-    def ensure_bundle!
-      status, = capture_command('bundle', 'check')
-      run_command('bundle', 'install') unless status
+    def ensure_bundle!(command_log)
+      status, = capture_command('bundle', 'check', command_log:)
+      run_command('bundle', 'install', command_log:) unless status
     end
   end
 end

@@ -280,13 +280,31 @@ Or you can update a gem for a specific app like this:
       - prod
 ```
 
+#### Deploy logs
+
+Each `bin/sdr deploy` run writes timing and error information to its own directory, `tmp/logs/deploy-<env>-<timestamp>/`. The path is printed at the start and end of the run.
+
+* `run.log` records the run's environment, tag, options, repositories, and sdr-deploy commit. It also records how long each phase took (repository refresh, cocina check, confirmation prompts and preflight, parallel deploy), when each repository started and finished, the duration and exit status of every command, any exceptions with backtraces, a summary sorted slowest first, and how the run ended (`succeeded`, `failed`, `aborted`, `interrupted`, or `crashed`).
+* `<org>__<repo>-<env>.log` (e.g. `sul-dlss__argo-b3-prod.log`) holds the output of every command for that deployment, with a timestamp on each line. It is written only when the deployment fails, unless `full_output` is enabled.
+
+Log directories are created readable only by you (`0700`, files `0600`), because deploy output may contain sensitive information. Old logs are not removed automatically.
+
+To change the location, save the output of successful deployments too (useful when investigating slow deploys), or turn logging off, override `deploy_log` in `config/settings.local.yml`:
+
+```yaml
+deploy_log:
+  enabled: true
+  location: 'tmp/logs'
+  full_output: true
+```
+
 ### Only Deploy Repos Related to Cocina-Models Update
 
 Note: this includes dor-services-app and sdr-api in addition to cocina level2 updates.
 
 **[Turn off Google Books](https://sul-gbooks-prod.stanford.edu/features) when deploying to production.** This avoids failed deposit due to a temporary Cocina model mismatch. Unlike other applications, the deposits will fail without retry and require manual remediation.
 
-Use the `--cocina` or `-c` flag.
+Use the `--skip-non-cocina` or `-c` flag.
 
 Then
 
